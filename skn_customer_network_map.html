@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>St. Kitts &amp; Nevis — Customer Network Type Map</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css" />
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  :root{
+    --green:#1FA774;
+    --green-dark:#0f5c40;
+    --yellow:#F4A825;
+    --yellow-dark:#8a5c0c;
+    --purple:#7C3AED;
+    --purple-dark:#4c1d95;
+    --blue:#2563EB;
+    --blue-dark:#1e3a8a;
+    --gray:#8b93a1;
+    --red:#E4002B;
+    --ink:#12161c;
+    --paper:#f6f7f9;
+    --card:#ffffff;
+    --line:#e2e5ea;
+    --muted:#6b7280;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    background:var(--paper);
+    color:var(--ink);
+  }
+  header{
+    background:var(--ink);
+    color:#fff;
+    padding:16px 24px;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    flex-wrap:wrap;
+    gap:12px;
+  }
+  header .title{display:flex; align-items:center; gap:10px;}
+  header .title .mark{
+    width:10px;height:10px;border-radius:50%;
+    background:var(--green);
+    box-shadow:0 0 0 3px rgba(31,167,116,0.25);
+  }
+  header h1{font-size:17px; font-weight:600; margin:0; letter-spacing:0.2px;}
+  header .sub{
+    font-size:12px; color:#b7bdc7; margin-top:2px;
+    font-family:"SFMono-Regular",Consolas,Menlo,monospace;
+  }
+  .legend{display:flex; gap:12px; font-size:13px; flex-wrap:wrap;}
+  .legend .item{
+    display:flex; align-items:center; gap:6px;
+    padding:4px 10px; border-radius:20px;
+    background:rgba(255,255,255,0.06);
+  }
+  .legend .dot{width:9px;height:9px;border-radius:50%;}
+  .legend .count{font-weight:600; font-family:"SFMono-Regular",Consolas,Menlo,monospace;}
+
+  .toolbar{
+    display:flex; align-items:center; gap:10px;
+    padding:12px 24px; background:var(--card);
+    border-bottom:1px solid var(--line); flex-wrap:wrap;
+  }
+  .btn{
+    border:1px solid var(--line); background:var(--card);
+    padding:8px 14px; border-radius:8px; font-size:13px; font-weight:500;
+    cursor:pointer; color:var(--ink);
+    display:inline-flex; align-items:center; gap:6px;
+    transition:background 0.15s, border-color 0.15s;
+  }
+  .btn:hover{background:var(--paper); border-color:#c9cdd4;}
+  .btn.primary{background:var(--green); border-color:var(--green); color:#fff;}
+  .btn.primary:hover{background:var(--green-dark); border-color:var(--green-dark);}
+  .btn.ghost{background:transparent;}
+  #fileInput{display:none;}
+  .filters{display:flex; gap:6px; margin-left:auto; flex-wrap:wrap;}
+  .chip{
+    border:1px solid var(--line); background:var(--card);
+    padding:6px 12px; border-radius:20px; font-size:12px; font-weight:600;
+    cursor:pointer; color:var(--muted);
+  }
+  .chip.active{color:#fff;}
+  .chip[data-f="all"].active{background:var(--ink); border-color:var(--ink);}
+  .chip[data-f="green"].active{background:var(--green); border-color:var(--green);}
+  .chip[data-f="yellow"].active{background:var(--yellow); border-color:var(--yellow);}
+  .chip[data-f="purple"].active{background:var(--purple); border-color:var(--purple);}
+  .chip[data-f="blue"].active{background:var(--blue); border-color:var(--blue);}
+
+  .layout{
+    display:grid; grid-template-columns:1.6fr 1fr; gap:0;
+    height:calc(100vh - 128px); min-height:520px;
+  }
+  #map{width:100%; height:100%;}
+
+  .sidebar{
+    border-left:1px solid var(--line); background:var(--card);
+    display:flex; flex-direction:column; overflow:hidden;
+  }
+  .sidebar-section{padding:14px 18px; border-bottom:1px solid var(--line);}
+  .sidebar-section h2{
+    font-size:12px; text-transform:uppercase; letter-spacing:0.6px;
+    color:var(--muted); margin:0 0 10px 0; font-weight:600;
+  }
+  .manual-form{display:grid; grid-template-columns:1fr 1fr; gap:8px;}
+  .manual-form input, .manual-form select{
+    padding:7px 9px; border:1px solid var(--line); border-radius:6px;
+    font-size:13px; width:100%; font-family:inherit;
+  }
+  .manual-form .full{grid-column:1 / -1;}
+  .manual-form button{grid-column:1 / -1;}
+
+  .list-wrap{flex:1; overflow-y:auto; padding:6px 0;}
+  .row{
+    display:flex; align-items:center; gap:10px;
+    padding:10px 18px; border-bottom:1px solid var(--line); cursor:pointer;
+  }
+  .row:hover{background:var(--paper);}
+  .row .dot{width:10px;height:10px;border-radius:50%; flex:none;}
+  .row .info{flex:1; min-width:0;}
+  .row .name{font-size:13px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .row .meta{font-size:11px; color:var(--muted); font-family:"SFMono-Regular",Consolas,Menlo,monospace;}
+  .row .status-label{font-size:11px; font-weight:600;}
+  .row .remove{border:none; background:none; color:var(--muted); cursor:pointer; font-size:16px; line-height:1; padding:2px 4px;}
+  .row .remove:hover{color:var(--red);}
+
+  .empty{padding:30px 18px; text-align:center; color:var(--muted); font-size:13px;}
+
+  .leaflet-popup-content{font-size:13px; min-width:170px;}
+  .popup-name{font-weight:700; margin-bottom:4px; font-size:14px;}
+  .popup-status{
+    display:inline-block; font-size:11px; font-weight:700;
+    padding:2px 8px; border-radius:10px; color:#fff; margin-bottom:6px;
+  }
+  .popup-coords{font-family:"SFMono-Regular",Consolas,Menlo,monospace; color:#555; font-size:12px;}
+
+  @media (max-width: 860px){
+    .layout{grid-template-columns:1fr;}
+    #map{height:420px;}
+    .sidebar{border-left:none; border-top:1px solid var(--line);}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <div class="title">
+      <div class="mark"></div>
+      <h1>St. Kitts &amp; Nevis — Customer Network Type Map</h1>
+    </div>
+    <div class="sub">Digicel CX &amp; Network Ops — customer network capture</div>
+  </div>
+  <div class="legend">
+    <div class="item"><span class="dot" style="background:var(--green)"></span> FTTH <span class="count" id="cGreen">0</span></div>
+    <div class="item"><span class="dot" style="background:var(--yellow)"></span> HFC (Coax) <span class="count" id="cYellow">0</span></div>
+    <div class="item"><span class="dot" style="background:var(--purple)"></span> Other Network <span class="count" id="cPurple">0</span></div>
+    <div class="item"><span class="dot" style="background:var(--blue)"></span> Trial Plan <span class="count" id="cBlue">0</span></div>
+  </div>
+</header>
+
+<div class="toolbar">
+  <button class="btn primary" id="uploadBtn">⬆ Upload Excel/CSV</button>
+  <input type="file" id="fileInput" accept=".xlsx,.xls,.csv" />
+  <button class="btn ghost" id="templateBtn">Download template</button>
+  <button class="btn ghost" id="exportBtn">Export current data</button>
+  <button class="btn ghost" id="clearBtn">Clear all</button>
+  <button class="btn ghost" id="refreshBtn" title="Refresh shared data now">⟳ Refresh</button>
+  <button class="btn ghost" id="connectBtn" title="Connect a shared Google Sheet so the whole team sees the same pins">🔗 Shared sheet</button>
+  <span id="syncLabel" style="font-size:12px; color:var(--muted);"></span>
+  <div class="filters">
+    <div class="chip active" data-f="all">All</div>
+    <div class="chip" data-f="green">FTTH</div>
+    <div class="chip" data-f="yellow">HFC</div>
+    <div class="chip" data-f="purple">Other</div>
+    <div class="chip" data-f="blue">Trial</div>
+  </div>
+</div>
+
+<div class="layout">
+  <div id="map"></div>
+  <div class="sidebar">
+    <div class="sidebar-section">
+      <h2>Add a customer manually</h2>
+      <div class="manual-form">
+        <input type="text" id="mName" placeholder="Customer name" class="full" />
+        <button class="btn full" id="locBtn" type="button" style="justify-content:center;">📍 Use my current location</button>
+        <input type="text" id="mLat" placeholder="Latitude e.g. 17.303" />
+        <input type="text" id="mLng" placeholder="Longitude e.g. -62.718" />
+        <div class="full" id="locStatus" style="font-size:11px; color:var(--muted); min-height:14px;"></div>
+        <select id="mStatus" class="full">
+          <option value="green">FTTH</option>
+          <option value="yellow">HFC (Coax)</option>
+          <option value="purple">Other Network</option>
+          <option value="blue">Trial Plan</option>
+        </select>
+        <button class="btn primary full" id="addBtn">+ Add pin</button>
+      </div>
+    </div>
+    <div class="sidebar-section" style="border-bottom:none; padding-bottom:6px;">
+      <h2>Customers (<span id="listCount">0</span>)</h2>
+    </div>
+    <div class="list-wrap" id="listWrap">
+      <div class="empty">No data yet. Upload an Excel file or add a customer manually to get started.</div>
+    </div>
+  </div>
+</div>
+
+<script>
+const TEMPLATE_XLSX_B64 = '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';
+
+const NETWORK_META = {
+  green:  { label: 'FTTH',            color: '#1FA774' },
+  yellow: { label: 'HFC (Coax)',      color: '#F4A825' },
+  purple: { label: 'Other Network',   color: '#7C3AED' },
+  blue:   { label: 'Trial Plan',      color: '#2563EB' },
+  gray:   { label: 'Unspecified',     color: '#8b93a1' }
+};
+
+const STORAGE_KEY = 'sknCustomerNetworkData_v1';
+let records = [];
+let markers = {};
+let activeFilter = 'all';
+
+const urlParams = new URLSearchParams(window.location.search);
+let API_URL = urlParams.get('api') || localStorage.getItem('sknNetworkApiUrl') || '';
+let syncTimer = null;
+
+function updateSyncLabel(text, isError){
+  const el = document.getElementById('syncLabel');
+  if (!el) return;
+  el.textContent = text;
+  el.style.color = isError ? 'var(--red)' : 'var(--muted)';
+}
+
+function setApiUrl(url){
+  API_URL = url || '';
+  if (API_URL) localStorage.setItem('sknNetworkApiUrl', API_URL);
+  else localStorage.removeItem('sknNetworkApiUrl');
+  startSync();
+}
+
+async function apiGet(){
+  const res = await fetch(API_URL, { method: 'GET' });
+  if (!res.ok) throw new Error('bad status');
+  return res.json();
+}
+
+async function apiPost(payload){
+  const res = await fetch(API_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify(payload)
+  });
+  if (!res.ok) throw new Error('bad status');
+  return res.json();
+}
+
+function serverRowToRecord(row){
+  const statusRaw = row['Network Type'] || row.status || '';
+  return {
+    id: row.ID || row.id,
+    name: (row['Customer Name'] || row.name || 'Unnamed customer').toString(),
+    lat: parseFloat(row.Latitude || row.lat),
+    lng: parseFloat(row.Longitude || row.lng),
+    statusRaw: statusRaw.toString(),
+    status: normalizeNetwork(statusRaw)
+  };
+}
+
+async function refreshFromServer(silent){
+  if (!API_URL) return;
+  try {
+    const rows = await apiGet();
+    records = rows.map(serverRowToRecord).filter(r => isFinite(r.lat) && isFinite(r.lng));
+    renderAll();
+    updateSyncLabel('Synced • ' + new Date().toLocaleTimeString());
+  } catch(err){
+    if (!silent) updateSyncLabel('Sync failed — check the shared sheet connection', true);
+  }
+}
+
+function startSync(){
+  if (syncTimer) clearInterval(syncTimer);
+  if (!API_URL){ updateSyncLabel('Local only mode (this device)'); return; }
+  refreshFromServer();
+  syncTimer = setInterval(() => refreshFromServer(true), 20000);
+}
+
+const map = L.map('map', { zoomControl: true }).setView([17.26, -62.68], 11);
+L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+  attribution: '&copy; OpenStreetMap &copy; CARTO',
+  maxZoom: 19
+}).addTo(map);
+
+function normalizeNetwork(raw){
+  const t = (raw || '').toString().toLowerCase().trim();
+  if (!t) return 'gray';
+  if (t.includes('trial')) return 'blue';
+  if (t.includes('ftth') || t.includes('fibre') || t.includes('fiber')) return 'green';
+  if (t.includes('hfc') || t.includes('coax')) return 'yellow';
+  if (t.includes('other')) return 'purple';
+  return 'gray';
+}
+
+function findField(row, candidates){
+  const keys = Object.keys(row);
+  for (const k of keys){
+    const norm = k.toString().toLowerCase().replace(/[^a-z0-9]/g,'');
+    for (const c of candidates){
+      if (norm.includes(c)) return row[k];
+    }
+  }
+  return undefined;
+}
+
+function parseWorkbookRows(json){
+  const parsed = [];
+  json.forEach(row => {
+    const name = findField(row, ['customer','client','subscriber','name']);
+    const lat = findField(row, ['latitude','lat']);
+    const lng = findField(row, ['longitude','long','lng','lon']);
+    const statusRaw = findField(row, ['network','type','plan','service','status']);
+    const latNum = parseFloat(lat);
+    const lngNum = parseFloat(lng);
+    if (isFinite(latNum) && isFinite(lngNum)){
+      parsed.push({
+        id: 'r' + Math.random().toString(36).slice(2,9),
+        name: (name || 'Unnamed customer').toString().trim(),
+        lat: latNum,
+        lng: lngNum,
+        statusRaw: (statusRaw || '').toString().trim(),
+        status: normalizeNetwork(statusRaw)
+      });
+    }
+  });
+  return parsed;
+}
+
+function saveToStorage(){
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(records)); } catch(e){}
+}
+function loadFromStorage(){
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) records = JSON.parse(raw);
+  } catch(e){ records = []; }
+}
+
+function clearMarkers(){
+  Object.values(markers).forEach(m => map.removeLayer(m));
+  markers = {};
+}
+
+function renderAll(){
+  clearMarkers();
+  const listWrap = document.getElementById('listWrap');
+  listWrap.innerHTML = '';
+
+  const visible = records.filter(r => activeFilter === 'all' || r.status === activeFilter);
+
+  if (records.length === 0){
+    listWrap.innerHTML = '<div class="empty">No data yet. Upload an Excel file or add a customer manually to get started.</div>';
+  } else if (visible.length === 0){
+    listWrap.innerHTML = '<div class="empty">No customers match this filter.</div>';
+  }
+
+  visible.forEach(r => {
+    const meta = NETWORK_META[r.status] || NETWORK_META.gray;
+    const marker = L.circleMarker([r.lat, r.lng], {
+      radius: 9,
+      color: '#ffffff',
+      weight: 2,
+      fillColor: meta.color,
+      fillOpacity: 0.95
+    }).addTo(map);
+    marker.bindPopup(
+      '<div class="popup-name">' + escapeHtml(r.name) + '</div>' +
+      '<div class="popup-status" style="background:' + meta.color + '">' + meta.label + '</div><br/>' +
+      '<div class="popup-coords">' + r.lat.toFixed(5) + ', ' + r.lng.toFixed(5) + '</div>'
+    );
+    markers[r.id] = marker;
+
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.innerHTML =
+      '<span class="dot" style="background:' + meta.color + '"></span>' +
+      '<div class="info">' +
+        '<div class="name">' + escapeHtml(r.name) + '</div>' +
+        '<div class="meta">' + r.lat.toFixed(5) + ', ' + r.lng.toFixed(5) + '</div>' +
+      '</div>' +
+      '<span class="status-label" style="color:' + meta.color + '">' + meta.label + '</span>' +
+      '<button class="remove" title="Remove point" data-id="' + r.id + '">&times;</button>';
+    row.querySelector('.info').addEventListener('click', () => {
+      map.flyTo([r.lat, r.lng], 14, { duration: 0.6 });
+      marker.openPopup();
+    });
+    row.querySelector('.remove').addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (API_URL){
+        apiPost({ action: 'delete', id: r.id })
+          .then(() => refreshFromServer())
+          .catch(() => updateSyncLabel('Could not delete — check connection', true));
+        return;
+      }
+      records = records.filter(x => x.id !== r.id);
+      saveToStorage();
+      renderAll();
+    });
+    listWrap.appendChild(row);
+  });
+
+  document.getElementById('listCount').textContent = records.length;
+  document.getElementById('cGreen').textContent = records.filter(r => r.status === 'green').length;
+  document.getElementById('cYellow').textContent = records.filter(r => r.status === 'yellow').length;
+  document.getElementById('cPurple').textContent = records.filter(r => r.status === 'purple').length;
+  document.getElementById('cBlue').textContent = records.filter(r => r.status === 'blue').length;
+}
+
+function escapeHtml(s){
+  return s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+document.getElementById('uploadBtn').addEventListener('click', () => {
+  document.getElementById('fileInput').click();
+});
+
+document.getElementById('fileInput').addEventListener('change', (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (evt) => {
+    try {
+      const data = new Uint8Array(evt.target.result);
+      const wb = XLSX.read(data, { type: 'array' });
+      const sheet = wb.Sheets[wb.SheetNames[0]];
+      const json = XLSX.utils.sheet_to_json(sheet, { defval: '' });
+      const parsed = parseWorkbookRows(json);
+      if (parsed.length === 0){
+        alert('No valid rows found. Make sure your file has columns for Customer Name, Latitude, Longitude, and Network Type.');
+        return;
+      }
+      if (API_URL){
+        updateSyncLabel('Uploading ' + parsed.length + ' row(s)…');
+        apiPost({
+          action: 'bulkUpsert',
+          rows: parsed.map(r => ({ name: r.name, lat: r.lat, lng: r.lng, status: r.statusRaw }))
+        }).then(() => refreshFromServer())
+          .catch(() => updateSyncLabel('Upload failed — check connection', true));
+      } else {
+        records = parsed;
+        saveToStorage();
+        renderAll();
+      }
+      if (parsed.length){
+        const bounds = L.latLngBounds(parsed.map(r => [r.lat, r.lng]));
+        map.fitBounds(bounds, { padding: [40,40] });
+      }
+    } catch(err){
+      alert('Could not read this file. Please upload a valid .xlsx or .csv file.');
+    }
+  };
+  reader.readAsArrayBuffer(file);
+  e.target.value = '';
+});
+
+document.getElementById('templateBtn').addEventListener('click', () => {
+  const byteChars = atob(TEMPLATE_XLSX_B64);
+  const byteNumbers = new Array(byteChars.length);
+  for (let i = 0; i < byteChars.length; i++) byteNumbers[i] = byteChars.charCodeAt(i);
+  const byteArray = new Uint8Array(byteNumbers);
+  const blob = new Blob([byteArray], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'SKN_customer_network_template.xlsx';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+});
+
+document.getElementById('exportBtn').addEventListener('click', () => {
+  if (records.length === 0){ alert('No data to export yet.'); return; }
+  const wsData = [['Customer Name','Latitude','Longitude','Network Type']];
+  records.forEach(r => wsData.push([r.name, r.lat, r.lng, r.statusRaw || NETWORK_META[r.status].label]));
+  const ws = XLSX.utils.aoa_to_sheet(wsData);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Network');
+  XLSX.writeFile(wb, 'SKN_customer_network_export.xlsx');
+});
+
+const CLEAR_PASSWORD = 'digicel2027';
+
+document.getElementById('clearBtn').addEventListener('click', () => {
+  if (records.length === 0) return;
+  const entered = prompt('Enter the password to clear all customers from the map:');
+  if (entered === null) return;
+  if (API_URL){
+    apiPost({ action: 'clear', password: entered })
+      .then(res => {
+        if (res.ok) refreshFromServer();
+        else alert('Incorrect password. No data was cleared.');
+      })
+      .catch(() => updateSyncLabel('Could not clear — check connection', true));
+    return;
+  }
+  if (entered !== CLEAR_PASSWORD){
+    alert('Incorrect password. No data was cleared.');
+    return;
+  }
+  if (confirm('This will permanently remove all ' + records.length + ' customer(s) from the map. Continue?')){
+    records = [];
+    saveToStorage();
+    renderAll();
+  }
+});
+
+document.getElementById('refreshBtn').addEventListener('click', () => {
+  if (!API_URL){ updateSyncLabel('Local only mode (this device)'); return; }
+  refreshFromServer();
+});
+
+document.getElementById('connectBtn').addEventListener('click', () => {
+  const url = prompt(
+    'Paste the shared sheet web app URL your admin gave you.\nLeave blank and confirm to switch back to local-only mode.',
+    API_URL || ''
+  );
+  if (url === null) return;
+  setApiUrl(url.trim());
+});
+
+document.getElementById('locBtn').addEventListener('click', () => {
+  const statusEl = document.getElementById('locStatus');
+  if (!('geolocation' in navigator)){
+    statusEl.textContent = 'Location isn\'t supported on this browser.';
+    statusEl.style.color = 'var(--red)';
+    return;
+  }
+  statusEl.textContent = 'Getting your location…';
+  statusEl.style.color = 'var(--muted)';
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      document.getElementById('mLat').value = pos.coords.latitude.toFixed(6);
+      document.getElementById('mLng').value = pos.coords.longitude.toFixed(6);
+      const acc = Math.round(pos.coords.accuracy);
+      statusEl.textContent = 'Location captured (accurate to about ' + acc + 'm).';
+      statusEl.style.color = 'var(--green)';
+    },
+    (err) => {
+      let msg = 'Could not get your location.';
+      if (err.code === err.PERMISSION_DENIED) msg = 'Location permission denied. Enable it in your browser/phone settings and try again.';
+      else if (err.code === err.POSITION_UNAVAILABLE) msg = 'Location unavailable right now. Try again outdoors or with better signal.';
+      else if (err.code === err.TIMEOUT) msg = 'Location request timed out. Try again.';
+      statusEl.textContent = msg;
+      statusEl.style.color = 'var(--red)';
+    },
+    { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
+  );
+});
+
+document.getElementById('addBtn').addEventListener('click', () => {
+  const name = document.getElementById('mName').value.trim();
+  const lat = parseFloat(document.getElementById('mLat').value);
+  const lng = parseFloat(document.getElementById('mLng').value);
+  const status = document.getElementById('mStatus').value;
+  if (!name){ alert('Enter a customer name.'); return; }
+  if (!isFinite(lat) || !isFinite(lng)){ alert('Enter valid latitude and longitude values.'); return; }
+  const statusRaw = NETWORK_META[status].label;
+
+  const resetForm = () => {
+    document.getElementById('mName').value = '';
+    document.getElementById('mLat').value = '';
+    document.getElementById('mLng').value = '';
+    document.getElementById('locStatus').textContent = '';
+  };
+
+  if (API_URL){
+    apiPost({ action: 'add', name, lat, lng, status: statusRaw })
+      .then(() => { refreshFromServer(); map.flyTo([lat, lng], 14, { duration: 0.6 }); resetForm(); })
+      .catch(() => updateSyncLabel('Could not save — check connection', true));
+    return;
+  }
+
+  records.push({
+    id: 'r' + Math.random().toString(36).slice(2,9),
+    name, lat, lng,
+    statusRaw,
+    status
+  });
+  saveToStorage();
+  renderAll();
+  map.flyTo([lat, lng], 14, { duration: 0.6 });
+  resetForm();
+});
+
+document.querySelectorAll('.chip').forEach(chip => {
+  chip.addEventListener('click', () => {
+    document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+    chip.classList.add('active');
+    activeFilter = chip.dataset.f;
+    renderAll();
+  });
+});
+
+if (API_URL){
+  startSync();
+} else {
+  loadFromStorage();
+  renderAll();
+  updateSyncLabel('Local only mode (this device)');
+  if (records.length){
+    const bounds = L.latLngBounds(records.map(r => [r.lat, r.lng]));
+    map.fitBounds(bounds, { padding: [40,40] });
+  }
+}
+</script>
+
+</body>
+</html>
